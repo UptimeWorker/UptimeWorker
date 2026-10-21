@@ -1,6 +1,5 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
+@config "../tailwind.config.js";
 
 @layer base {
   * {
@@ -64,7 +63,7 @@
   }
 
   :where(a, button):focus-visible {
-    @apply outline-none ring-2 ring-ring/50 ring-offset-2 ring-offset-background;
+    @apply outline-hidden ring-2 ring-ring/50 ring-offset-2 ring-offset-background;
   }
 }
 
@@ -175,7 +174,7 @@
     white-space: nowrap;
     @apply bg-foreground text-background;
     @apply rounded-md px-2.5 py-1 text-[11px] font-normal;
-    @apply shadow-sm;
+    @apply shadow-xs;
     transform: translate(-50%, calc(-100% - 8px));
     opacity: 0;
     animation: tooltipFadeIn 120ms ease-out forwards;
