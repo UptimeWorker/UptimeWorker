@@ -17,6 +17,7 @@ import {
 import { appendDailyCheck, calculateDailyUptime, type DailyHistoryPoint } from '../../../src/lib/monitorHistory'
 import {
   fetchMonitorSafely,
+  getMaxRecentChecks,
   mapWithConcurrency,
   parseCheckInterval,
   readResponseTextPrefix,
@@ -128,11 +129,6 @@ async function checkMonitor(monitor: Monitor, userAgent: string): Promise<{
       responseTime: Date.now() - startTime,
     }
   }
-}
-
-// Calculate max recent checks based on interval (24h worth of checks)
-function getMaxRecentChecks(intervalMinutes: number): number {
-  return Math.ceil((24 * 60) / intervalMinutes)
 }
 
 export const onRequest = async (context: any) => {

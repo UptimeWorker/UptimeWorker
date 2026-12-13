@@ -14,7 +14,7 @@ import {
 import {
   buildTimelineHistory,
   filterDailyHistoryInPeriod,
-  getEffectiveBucketCount,
+  getBucketEnd,
   getTimelineMinutesAgo,
   TIMELINE_BUCKET_COUNT as BAR_COUNT,
   type TimelineBarStatus as BarStatus,
@@ -250,7 +250,7 @@ export default function MonitorCard({ monitor, data, language, checkIntervalMinu
         intervalMinutes: checkIntervalMinutes,
         now,
       })
-    : Array<BarStatus>(getEffectiveBucketCount(period, checkIntervalMinutes)).fill('unknown')
+    : Array<BarStatus>(BAR_COUNT).fill('unknown')
 
   const incompleteHistory = hasData && uptimeForPeriod === null &&
     (period === '7d' || period === '30d') &&
@@ -261,16 +261,14 @@ export default function MonitorCard({ monitor, data, language, checkIntervalMinu
     const locale = language === 'fr' ? 'fr-FR' : language === 'uk' ? 'uk-UA' : 'en-US'
 
     if (period === '1h') {
-      const minutesAgo = getTimelineMinutesAgo(index, period, checkIntervalMinutes)
+      const minutesAgo = getTimelineMinutesAgo(index, period)
       return `${minutesAgo} min ago`
     } else if (period === '24h') {
-      const minutesAgo = getTimelineMinutesAgo(index, period, checkIntervalMinutes)
+      const minutesAgo = getTimelineMinutesAgo(index, period)
       const hoursAgo = Math.floor(minutesAgo / 60)
       return hoursAgo > 0 ? `${hoursAgo}h ago` : `${minutesAgo}m ago`
     } else {
-      const daysToShow = period === '7d' ? 7 : 30
-      const msPerBar = (daysToShow * 24 * 60 * 60 * 1000) / BAR_COUNT
-      const barTime = now - (BAR_COUNT - index) * msPerBar
+      const barTime = getBucketEnd(index, period, now)
       return new Date(barTime).toLocaleDateString(locale, {
         timeZone: 'UTC',
         month: 'short',

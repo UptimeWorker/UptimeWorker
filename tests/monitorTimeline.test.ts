@@ -2,11 +2,12 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { calculateUptime } from '../src/lib/status'
 import { appendDailyCheck, calculateDailyUptime, normalizeCheckCounts, type DailyHistoryPoint } from '../src/lib/monitorHistory'
+import { getMaxRecentChecks } from '../src/lib/monitorRequest'
 import { normalizeMonitorData } from '../src/lib/monitorData'
 import {
   buildTimelineHistory,
   filterDailyHistoryInPeriod,
-  getEffectiveBucketCount,
+  getBucketEnd,
   getTimelineMinutesAgo,
   TIMELINE_BUCKET_COUNT,
 } from '../src/lib/monitorTimeline'
@@ -97,40 +98,41 @@ test('24h keeps its 24-minute bucket counting', () => {
   assert.equal(getTimelineMinutesAgo(58, '24h'), 24)
 })
 
-test('getEffectiveBucketCount shrinks 1h/24h pills to match the real check interval', () => {
-  assert.equal(getEffectiveBucketCount('1h', 1), 60)
-  assert.equal(getEffectiveBucketCount('1h', 10), 6)
-  assert.equal(getEffectiveBucketCount('1h', 5), 12)
-  assert.equal(getEffectiveBucketCount('24h', 1), 60)
-  assert.equal(getEffectiveBucketCount('24h', 48), 30)
+test('all periods keep 60 positions and place a fresh observation on the right, even at UTC midnight', () => {
+  for (const now of [NOW, Date.parse('2026-07-16T00:00Z'), Date.parse('2026-07-16T00:10Z')]) {
+    const t = new Date(now).toISOString()
+    for (const intervalMinutes of [1, 2, 3, 5, 10, 15, 30, 60, 1440]) {
+      for (const period of ['1h', '24h', '7d', '30d'] as const) {
+        const bars = buildTimelineHistory({ period, now, intervalMinutes, startDate: t,
+          currentStatus: 'down', recentChecks: [{ t, s: 'down' }],
+          dailyHistory: [{ date: t.slice(0, 10), status: 'down' }] })
+        assert.equal(bars.length, 60)
+        assert.equal(countDataBuckets(bars), 1)
+        assert.equal(bars.at(-1), 'incident')
+        assert.equal(getBucketEnd(59, period, now), now)
+      }
+    }
+  }
 })
 
-test('getEffectiveBucketCount never touches 7d/30d (daily granularity, not check-interval-bound)', () => {
-  assert.equal(getEffectiveBucketCount('7d', 10), 60)
-  assert.equal(getEffectiveBucketCount('30d', 1440), 60)
+test('normal probe intervals stay continuous, but a missed probe leaves a gap', () => {
+  for (const intervalMinutes of [1, 2, 3, 5, 10, 15, 30, 60]) {
+    const recentChecks = Array.from({ length: 60 / intervalMinutes }, (_, i) => ({
+      t: new Date(NOW - (59.5 - i * intervalMinutes) * MINUTE).toISOString(), s: 'operational' as const,
+    }))
+    const options = { period: '1h' as const, now: NOW, currentStatus: 'operational' as const, intervalMinutes, recentChecks }
+    assert.equal(countDataBuckets(buildTimelineHistory(options)), 60)
+    recentChecks.splice(Math.floor(recentChecks.length / 2), 1)
+    assert.equal(countDataBuckets(buildTimelineHistory(options)), 60 - intervalMinutes)
+  }
 })
 
-test('1h gives each of its (fewer) pills a slice matching the real check interval', () => {
-  assert.equal(getTimelineMinutesAgo(5, '1h', 10), 0)
-  assert.equal(getTimelineMinutesAgo(4, '1h', 10), 10)
-  assert.equal(getTimelineMinutesAgo(0, '1h', 10), 50)
-})
-
-test('1h with a coarse interval builds a shorter, non-duplicated pill array', () => {
-  const history = buildTimelineHistory({
-    period: '1h',
-    currentStatus: 'degraded',
-    startDate: new Date(NOW - 60 * MINUTE).toISOString(),
-    recentChecks: [
-      { t: new Date(NOW - 55 * MINUTE).toISOString(), s: 'operational' },
-      { t: new Date(NOW - 45 * MINUTE).toISOString(), s: 'degraded' },
-      { t: new Date(NOW - 5 * MINUTE).toISOString(), s: 'down' },
-    ],
-    intervalMinutes: 10,
-    now: NOW,
-  })
-
-  assert.equal(history.length, 6)
+test('24h does not bridge an outage in collection or include future checks', () => {
+  const bars = buildTimelineHistory({ period: '24h', now: NOW, currentStatus: 'operational', intervalMinutes: 5,
+    recentChecks: [0, 120, -30].map(m => ({ t: new Date(NOW - m * MINUTE).toISOString(), s: 'operational' })) })
+  assert.equal(countDataBuckets(bars), 2)
+  assert.equal(bars[54], 'operational')
+  assert.equal(bars[59], 'operational')
 })
 
 test('buckets before monitoring started remain unknown without shifting positions', () => {
@@ -145,7 +147,8 @@ test('buckets before monitoring started remain unknown without shifting position
     now: NOW,
   })
 
-  assert.equal(countDataBuckets(history), 10)
+  assert.equal(countDataBuckets(history), 1)
+  assert.equal(history[50], 'operational')
 })
 
 test('30d keeps missing daily history unknown instead of carrying a stale status', () => {
@@ -227,7 +230,8 @@ test('1h does not color buckets before the first real check', () => {
   })
 
   assert.equal(history.slice(0, 50).every((status) => status === 'unknown'), true)
-  assert.equal(history.at(-1), 'incident')
+  assert.equal(history[50], 'incident')
+  assert.equal(history.at(-1), 'unknown')
 })
 
 test('a 24h bucket keeps the worst status from its checks', () => {
@@ -243,4 +247,30 @@ test('a 24h bucket keeps the worst status from its checks', () => {
   })
 
   assert.equal(history.at(-1), 'incident')
+})
+
+test('daily bars and percentages use exactly the retained UTC dates, including today', () => {
+  for (const now of [NOW, Date.parse('2026-07-16T00:00Z')]) {
+    const dailyHistory = Array.from({ length: 31 }, (_, i) => ({
+      date: new Date(now - i * 86_400_000).toISOString().slice(0, 10), status: 'operational' as const,
+    }))
+    for (const period of ['7d', '30d'] as const) {
+      const days = filterDailyHistoryInPeriod(dailyHistory, period, now)
+      assert.equal(days.length, period === '7d' ? 7 : 30)
+      const bars = buildTimelineHistory({ period, now, dailyHistory: days, currentStatus: 'operational' })
+      assert.equal(countDataBuckets(bars), 60)
+    }
+  }
+})
+
+test('continuous monitoring covers the left edge between scheduled checks', () => {
+  for (const intervalMinutes of [1, 2, 3, 5, 10, 15, 30, 60, 1440]) {
+    const recentChecks = Array.from({ length: getMaxRecentChecks(intervalMinutes) }, (_, i) => ({
+      t: new Date(NOW - (i * intervalMinutes + 0.75) * MINUTE).toISOString(), s: 'operational' as const,
+    }))
+    for (const period of ['1h', '24h'] as const) {
+      const bars = buildTimelineHistory({ period, now: NOW, recentChecks, intervalMinutes, currentStatus: 'operational' })
+      assert.equal(countDataBuckets(bars), 60, period + ' at ' + intervalMinutes)
+    }
+  }
 })

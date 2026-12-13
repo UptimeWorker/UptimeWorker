@@ -1,7 +1,7 @@
 {
   "name": "uptimeworker",
   "private": true,
-  "version": "1.2.5",
+  "version": "1.2.6",
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
@@ -21,38 +21,34 @@
   "dependencies": {
     "class-variance-authority": "^0.7.0",
     "clsx": "^2.1.1",
-    "lucide-react": "^0.576.0",
+    "lucide-react": "^1.91.0",
     "react": "^19.2.5",
     "react-dom": "^19.2.5",
-    "react-router-dom": "^7.18.1",
+    "react-router-dom": "^7.18.7",
     "tailwind-merge": "^3.5.0"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "1.64.0",
+    "@cloudflare/vite-plugin": "1.72.2",
     "@cloudflare/workers-types": "^5.20260716.1",
     "@tailwindcss/postcss": "^4.3.3",
-    "@types/node": "^22.14.0",
+    "@types/node": "^25.9.13",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
-    "@vitejs/plugin-react": "^5.1.4",
+    "@vitejs/plugin-react": "^6.3.1",
     "concurrently": "^9.2.5",
     "express": "^5.2.1",
-    "glob": "^13.0.6",
-    "node-cron": "^4.2.1",
     "postcss": "^8.5.9",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.20.6",
     "typescript": "~5.9.3",
-    "vite": "^6.4.5",
-    "wrangler": "4.151.0"
+    "vite": "^8.4.2",
+    "wrangler": "4.171.0"
   },
   "overrides": {
     "@babel/core": "7.29.7",
-    "body-parser": "2.3.0",
     "brace-expansion": "5.0.12",
     "esbuild": "^0.25.0",
     "postcss-selector-parser": "7.1.7",
-    "qs": "6.16.0",
     "react-helmet-async": {
       "react": "^19.2.0",
       "react-dom": "^19.2.0"

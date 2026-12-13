@@ -1,96 +1,31 @@
 # UptimeWorker
 
-**Systeme de monitoring de page de statut moderne** propulse par Cloudflare Pages + Workers.
+Une page de statut auto-hébergée pour vos sites et API. Planifiez les contrôles HTTP sur Cloudflare et publiez la disponibilité de vos services et les maintenances prévues en anglais, français ou ukrainien.
 
-[![Deploy to Cloudflare](https://img.shields.io/badge/Deploy-Cloudflare-orange?logo=cloudflare)](https://dash.cloudflare.com)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.8-blue?logo=typescript)](https://www.typescriptlang.org/)
+[![Cloudflare dashboard](https://img.shields.io/badge/Cloudflare-Pages-orange?logo=cloudflare)](https://dash.cloudflare.com)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.9-blue?logo=typescript)](https://www.typescriptlang.org/)
 [![React](https://img.shields.io/badge/React-19-61DAFB?logo=react)](https://react.dev/)
-[![Vite](https://img.shields.io/badge/Vite-6-646CFF?logo=vite)](https://vitejs.dev/)
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/UptimeWorker/UptimeWorker)
+[![Vite](https://img.shields.io/badge/Vite-8-646CFF?logo=vite)](https://vite.dev/)
+[![Ask DeepWiki](.github/deepwiki.svg)](https://deepwiki.com/UptimeWorker/UptimeWorker)
 
-[📖 Documentation détaillée](https://deepwiki.com/UptimeWorker/UptimeWorker) | [English version](./README.md) | [Guide de personnalisation](./CUSTOMIZATION.fr.md)
-
----
-
-## Captures d'ecran
+[Démarrage](#démarrage) · [Déploiement](#déploiement-sur-cloudflare) · [Personnalisation](./CUSTOMIZATION.fr.md) · [English](./README.md)
 
 <p align="center">
-  <img src=".github/uptimeworker-status-light.webp" alt="Page de statut UptimeWorker en mode clair" width="350" style="border-radius: 12px;">
-  <img src=".github/uptimeworker-status-dark.webp" alt="Page de statut UptimeWorker en mode sombre" width="350" style="border-radius: 12px;">
+  <img src=".github/uptimeworker-status-preview.gif" width="860" alt="Historique du site et de l’API sur quatre périodes en mode clair et sombre">
 </p>
 
----
+## Démarrage
 
-## Fonctionnalites
-
-- **Monitoring temps reel** - Verification automatique chaque minute (configurable)
-- **Timeline visuelle** - Niveaux de zoom (1h, 24h, 7j, 30j), jusqu'à 60 barres pour 1h/24h adaptées à votre intervalle de check pour que chaque barre reflète un vrai check
-- **Stockage historique** - Donnees granulaires 24h + historique journalier 30 jours dans KV
-- **Detection HTTP flexible** - Support des plages de codes (200-299, 301, etc.)
-- **Statut tri-state** - Operationnel / Degrade / Hors ligne
-- **Logique Degrade** - Un monitor passe en `Degrade` si le code HTTP est accepte mais que la reponse reste anormale (actuellement detection de challenge Cloudflare sur reponses HTML/texte, ou temps de reponse >= 4000ms)
-- **Maintenance planifiee** - Fenetres actives avec statut bleu dedie
-- **Securise** - URLs des monitors jamais exposees au client
-- **Multilingue** - Support EN/FR/UK avec systeme i18n extensible
-- **Responsive** - Mobile/desktop/tablette
-- **Personnalisable** - Logo, titre, couleurs
-
----
-
-## Architecture
-
-UptimeWorker utilise une **architecture a deux composants**:
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│                    Cloudflare Pages                         │
-│  (Frontend + API)                                           │
-│                                                             │
-│  • Frontend React (interface page de statut)                │
-│  • /api/monitors/status - Retourne les donnees KV           │
-│  • /api/cron/check - Endpoint protege pour les checks       │
-│  • Binding KV: KV_STATUS_PAGE                               │
-└─────────────────────────────────────────────────────────────┘
-                           ▲
-                           │ POST /api/cron/check
-                           │ Header: X-Cron-Auth
-                           │
-┌─────────────────────────────────────────────────────────────┐
-│                 Cloudflare Worker (Cron)                    │
-│  (worker-cron/)                                             │
-│                                                             │
-│  • Declencheur cron chaque minute                           │
-│  • Appelle l'endpoint /api/cron/check de Pages              │
-│  • Variables: SITE_URL, CRON_SECRET                         │
-└─────────────────────────────────────────────────────────────┘
-```
-
-**Pourquoi cette architecture?**
-- Cloudflare Pages ne supporte pas les declencheurs cron
-- Un Worker separe gere les taches planifiees
-- Communication securisee via secret partage (header X-Cron-Auth)
-
----
-
-## Demarrage rapide (Developpement local)
-
-### 1. Installation
+Utilisez Node.js 22.18+ ou 24 LTS et npm. Le serveur local importe directement les fichiers TypeScript.
 
 ```bash
 git clone https://github.com/UptimeWorker/UptimeWorker.git
 cd UptimeWorker
-npm install
+npm ci
 ```
 
-### 2. Configuration
+Modifiez le fichier versionné `monitors.json` avant le démarrage. Utilisez un identifiant unique et stable pour chaque service. Consultez [l’exemple complet](./monitors.json.example) pour les options supplémentaires.
 
-```bash
-cp monitors.json.example monitors.json
-cp maintenances.json.example maintenances.json
-cp .env.example .env
-```
-
-Editer `monitors.json`:
 ```json
 [
   {
@@ -106,286 +41,79 @@ Editer `monitors.json`:
 ]
 ```
 
-Comportement optionnel par monitor:
-- `degradedCountsAsDown: true` (par defaut) fait baisser l'uptime quand le monitor est `degraded`
-- `degradedCountsAsDown: false` reactive l'ancien mode tolerant pour ce monitor, donc `degraded` compte encore comme disponible
+> [!IMPORTANT]
+> Les URL des sondes, les textes de maintenance et les variables `VITE_*` sont publics. Le navigateur reçoit la configuration des sondes. N’y placez aucun identifiant confidentiel, endpoint privé ou lien signé.
 
-Comportement important de l'uptime:
-- Par defaut, `degraded` fait baisser le pourcentage d'uptime
-- Cela rend le pourcentage affiche plus coherent avec un etat orange visible
-- `Degraded` avec `100%` ne peut arriver que si tu mets explicitement `degradedCountsAsDown: false`
-- Les barres grises / vides de la timeline correspondent a `unknown` / `no data` et ne font pas baisser l'uptime
-- L'uptime est calcule seulement sur les vrais checks enregistres, pas sur les periodes sans donnees avant le debut du monitoring
+Lancez `npm run dev:full` puis ouvrez [localhost:4000](http://localhost:4000). L’API utilise le port 4001 par défaut. Les contrôles démarrent immédiatement et persistent dans `local-kv.json`. Utilisez un dossier de travail distinct pour un historique vierge.
 
-### 3. Lancer
+## Lire la frise
 
-```bash
-npm run dev:full
-```
+Chaque service possède son propre filtre. Les données récentes sont à droite. Dépliez un service pour consulter son dernier contrôle, son temps de réponse et les événements récents.
 
-Ouvrir http://localhost:3000
+| Filtre | Signification des 60 barres |
+| --- | --- |
+| 1h | Une minute par barre |
+| 24h | 24 minutes par barre |
+| 7d / 30d | Bilans sur 7 ou 30 dates UTC, journée en cours comprise |
 
----
+Un contrôle peut couvrir plusieurs barres jusqu’au contrôle suivant prévu. Le gris indique une absence de données. Le pourcentage de disponibilité repose sur les contrôles enregistrés. Une journée avec une panne peut apparaître en rouge même si la plupart des contrôles ont réussi.
 
-## Maintenance planifiee
+- Les sondes utilisent `GET` ou `HEAD`. Réglez les codes et plages acceptés dans `acceptedStatusCodes`.
+- Une réponse lente (4 secondes ou plus) ou un challenge Cloudflare peut être classé comme dégradé. Activez `acceptCloudflareChallenge` uniquement si ce challenge vaut une réponse réussie pour le service concerné.
+- Un contrôle dégradé réduit la disponibilité par défaut. Utilisez `degradedCountsAsDown: false` pour le compter comme disponible.
+- La maintenance planifiée modifie le statut affiché. Les contrôles continuent et alimentent l’historique.
 
-La maintenance planifiee se configure manuellement dans `maintenances.json`.
+## Déploiement sur Cloudflare
 
-Comment ca fonctionne:
-- L'API lit `maintenances.json`
-- Seules les fenetres de maintenance actives **au moment actuel** sont renvoyees au frontend
-- Chaque entree active affiche une banniere bleue de maintenance
-- Tout monitor liste dans `affectedServices` passe en statut `maintenance` (bleu)
+Un Worker planifié appelle une fonction protégée de Pages. Pages contrôle les services, enregistre les résultats dans Workers KV et sert la page React.
 
-Comportement important:
-- Si la maintenance n'a pas encore commence, rien ne s'affiche
-- Si la maintenance est terminee, rien ne s'affiche
-- Si `affectedServices` contient un id inconnu, la banniere peut s'afficher, mais aucune carte monitor ne passera en bleu
-- Le dev local et la production Cloudflare utilisent la meme logique de parsing, donc le comportement reste aligne
+1. Créez un espace de noms KV et associez-le à Pages sous le nom `KV_STATUS_PAGE`. Connectez votre dépôt à Pages, lancez `npm run build` et publiez `dist`.
+2. Générez un secret aléatoire robuste `CRON_SECRET`. Enregistrez le même secret dans Pages et le Worker. Gardez-le hors de Git et des variables du navigateur.
+3. Déployez [worker-cron/worker.js](./worker-cron/worker.js) dans un Worker distinct. Affectez à `SITE_URL` l’origine HTTPS de votre site Pages sans barre oblique finale. La variable `CRON_USER_AGENT` est facultative.
+4. Faites correspondre le déclencheur du Worker à la variable Pages `CRON_CHECK_INTERVAL`. Elle accepte des minutes entières de 1 à 1440. Elle ne programme pas le Worker.
 
-Format recommande:
-- Utiliser `YYYY-MM-DD` pour les dates
-- Utiliser `HH:mm` pour les heures
-- Les heures sont interpretees en **UTC**
+| Intervalle | Déclencheur cron | Valeur Pages | Écritures KV par jour |
+| --- | --- | --- | --- |
+| 1 min | `* * * * *` | `1` | 2880 |
+| 5 min | `*/5 * * * *` | `5` | 576 |
+| 10 min | `*/10 * * * *` | `10` | 288 |
+| 60 min | `0 * * * *` | `60` | 48 |
 
-Exemple:
+La fréquence par défaut est d’une minute. Chaque cycle réussi écrit deux clés KV. **Commencez par cinq minutes sur le forfait gratuit** et vérifiez les [limites du compte](https://developers.cloudflare.com/kv/platform/limits/). Après deux cycles, vérifiez que l’heure du dernier contrôle avance.
+
+## Maintenance planifiée
+
+Utilisez [maintenances.json.example](./maintenances.json.example) comme modèle pour `maintenances.json`. Renseignez les identifiants des sondes dans `affectedServices`. Seules les fenêtres actives affichent une bannière. Utilisez les dates (`YYYY-MM-DD`) et heures (`HH:mm`) UTC, ou des horodatages ISO dans `startTime` et `endTime`.
+
 ```json
 [
   {
-    "id": "maintenance-api",
+    "id": "maintenance-website",
     "title": {
-      "en": "API maintenance in progress",
-      "fr": "Maintenance API en cours",
-      "uk": "Технічні роботи API тривають"
+      "en": "Website maintenance in progress",
+      "fr": "Maintenance du site en cours",
+      "uk": "Технічні роботи сайту тривають"
     },
     "message": {
       "en": "Planned maintenance is in progress. Some services may be temporarily unavailable.",
-      "fr": "Une maintenance planifiee est en cours. Certains services peuvent etre temporairement indisponibles.",
+      "fr": "Une maintenance planifiée est en cours. Certains services peuvent être temporairement indisponibles.",
       "uk": "Технічні роботи тривають. Деякі сервіси можуть бути тимчасово недоступні."
     },
     "startDate": "2026-03-01",
     "startHour": "02:00",
     "endDate": "2026-03-01",
     "endHour": "04:00",
-    "affectedServices": ["google"]
+    "affectedServices": ["mon-site"]
   }
 ]
 ```
 
-Compatibilite:
-- `startTime` / `endTime` en format ISO complet restent supportes
-- `YYYY/MM/DD` est aussi accepte, mais `YYYY-MM-DD` reste le format recommande
+## Personnalisation et langues
 
----
+Configurez la marque et les liens dans `src/config/branding.ts`, placez les logos dans `public/` et consultez [le guide de personnalisation](./CUSTOMIZATION.fr.md) pour les variables publiques. L’anglais et le français sont actifs par défaut. Ajoutez l’ukrainien avec `VITE_ALLOWED_LANGS=en,fr,uk`. Pour une autre langue, traduisez `src/i18n/locales/en.ts`, enregistrez la langue dans `src/i18n/translations.ts` puis activez son code.
 
-## Deploiement en production
+## Développement
 
-### Etape 1: Creer le namespace KV
+Lancez `npm test` dans une copie de travail jetable. Le test d’intégration KV remplace temporairement les données locales de surveillance. Lancez `npm run typecheck:functions`, `npx tsc --noEmit` et `npm run build` avant de proposer des changements.
 
-Dans le Dashboard Cloudflare:
-1. Aller dans **Workers & Pages > KV**
-2. Cliquer **Create a namespace**
-3. Nommer (ex: `uptimeworker-status`)
-
-### Etape 2: Deployer le projet Pages
-
-1. **Connecter le repo GitHub** a Cloudflare Pages
-2. **Parametres de build:**
-   - Build command: `npm run build`
-   - Build output directory: `dist`
-3. **Variables d'environnement** (Settings > Environment variables):
-   - `CRON_SECRET` = votre-cle-secrete (utiliser une chaine aleatoire forte)
-   - Variables `VITE_*` selon besoins (voir `.env.example`)
-4. **Binding KV** (Settings > Functions > KV namespace bindings):
-   - Variable name: `KV_STATUS_PAGE`
-   - KV namespace: selectionner votre namespace
-
-### Etape 3: Deployer le Worker Cron
-
-1. Aller dans **Workers & Pages > Create > Create Worker**
-2. Nommer (ex: `uptimeworker-cron`)
-3. **Coller le code** de `worker-cron/worker.js`
-4. **Variables d'environnement** (Settings > Variables):
-   - `SITE_URL` = URL de votre Pages (ex: `https://status.example.com`)
-   - `CRON_SECRET` = meme secret que le projet Pages
-   - `CRON_USER_AGENT` = (optionnel) User-Agent personnalise pour compatibilite WAF
-5. **Ajouter le declencheur Cron** (Settings > Triggers > Cron):
-   - Utiliser l'onglet **Planification**, mettre **1 minute**
-   - Ou utiliser l'expression: `* * * * *`
-   - Garder cette cadence synchrone avec `CRON_CHECK_INTERVAL` (1 par defaut)
-
-### Etape 4: Verifier
-
-1. Attendre la prochaine execution cron (max 1 min)
-2. Verifier les logs du Worker pour les evenements `scheduled`
-3. Visiter votre URL Pages - les monitors devraient afficher des donnees
-
----
-
-## Personnalisation
-
-Editer 3 fichiers:
-
-1. **`src/config/branding.ts`** - Nom entreprise, URLs
-2. **`.env`** - Titre, chemins logos
-3. **`public/`** - Vos fichiers logo
-
-Voir [CUSTOMIZATION.fr.md](./CUSTOMIZATION.fr.md) pour les details.
-
----
-
-## Internationalisation (i18n)
-
-UptimeWorker supporte plusieurs langues avec un systeme i18n extensible.
-
-### Langues supportees
-
-- 🇬🇧 **Anglais** (en)
-- 🇫🇷 **Francais** (fr)
-- 🇺🇦 **Ukrainien** (uk)
-
-### Configurer les langues
-
-Editer `.env`:
-```bash
-# Activer des langues specifiques (separees par virgule)
-VITE_ALLOWED_LANGS="en,fr,uk"
-
-# Ou juste anglais et francais
-VITE_ALLOWED_LANGS="en,fr"
-```
-
-### Ajouter une nouvelle langue
-
-1. **Creer fichier locale** `src/i18n/locales/XX.ts` (XX = code ISO 639-1):
-```typescript
-import { Translations } from '../translations'
-
-export const xx: Translations = {
-  statusPage: 'Votre Traduction',
-  // ... copier depuis en.ts et traduire tous les champs
-}
-```
-
-2. **Importer dans** `src/i18n/translations.ts`:
-```typescript
-import { xx } from './locales/xx'
-const ALL_LOCALES = { en, fr, uk, xx }
-```
-
-3. **Activer dans** `.env`:
-```bash
-VITE_ALLOWED_LANGS="en,fr,uk,xx"
-```
-
-### Selecteur de langue
-
-- **≤2 langues**: Bouton toggle simple
-- **>2 langues**: Menu deroulant avec noms natifs
-
-### Langues populaires disponibles
-
-Codes ISO 639-1 pour traductions supplementaires:
-- `es` - Espagnol (Español)
-- `de` - Allemand (Deutsch)
-- `it` - Italien (Italiano)
-- `pt` - Portugais (Português)
-- `ja` - Japonais (日本語)
-- `zh` - Chinois (中文)
-- `ar` - Arabe (العربية)
-- `ru` - Russe (Русский)
-
----
-
-## Structure du projet
-
-```
-uptimeworker/
-├── src/
-│   ├── components/       # Composants React
-│   ├── config/          # Config branding
-│   ├── data/            # Donnees incidents
-│   └── i18n/            # Traductions
-├── functions/           # Cloudflare Pages Functions
-│   └── api/
-│       ├── cron/check.ts    # Endpoint cron protege
-│       └── monitors/status.ts
-├── worker-cron/         # Worker Cron separe
-│   ├── worker.js        # Code du worker cron
-│   ├── wrangler.toml    # Config worker
-│   └── .env.example
-├── public/              # Assets statiques
-├── monitors.json        # Vos services (gitignore)
-├── monitors.json.example
-├── maintenances.json        # Fenetres de maintenance planifiee (optionnel)
-└── maintenances.json.example
-```
-
----
-
-## Securite
-
-- Variables `VITE_*` = PUBLIC (exposees au frontend)
-- `CRON_SECRET` = PRIVE (protege l'endpoint /api/cron/check)
-- URLs des monitors dans `monitors.json` jamais exposees au client
-- L'endpoint cron necessite le header `X-Cron-Auth` correspondant a `CRON_SECRET`
-
-### Protection API (Production)
-
-Si votre page status recoit un trafic public important, vous pouvez proteger l'endpoint `/api/monitors/status` contre les abus externes (bots, scripts, scrapers).
-
-Ajoutez cette protection dans `functions/api/monitors/status.ts`:
-
-```typescript
-const userAgent = request.headers.get('User-Agent') || ''
-const secFetchSite = request.headers.get('Sec-Fetch-Site')
-const secFetchMode = request.headers.get('Sec-Fetch-Mode')
-const secFetchDest = request.headers.get('Sec-Fetch-Dest')
-const accept = request.headers.get('Accept') || ''
-
-// Bloquer les acces externes (curl, scripts, autres sites, navigation directe)
-const hasBrowserHeaders = secFetchSite !== null && secFetchMode !== null
-const isSuspiciousUA = /curl|wget|python|httpie|postman|insomnia|axios|node-fetch|got\//i.test(userAgent)
-const isNavigating = secFetchMode === 'navigate'
-const isDirectNavigation = secFetchDest === 'document' ||
-  (isNavigating && accept.includes('text/html')) ||
-  (isNavigating && (secFetchDest === 'empty' || !secFetchDest))
-const isSameOriginFetch = secFetchSite === 'same-origin' && !isDirectNavigation
-
-if (!hasBrowserHeaders || isSuspiciousUA || !isSameOriginFetch) {
-  return new Response(JSON.stringify({ error: 'Access denied' }), {
-    status: 403,
-    headers: { 'Content-Type': 'application/json' },
-  })
-}
-```
-
-**Ce qui est bloque:**
-- `curl`, `wget`, scripts → Pas de headers navigateur
-- URL directe dans le navigateur → `Sec-Fetch-Dest: document`
-- Requetes cross-site → `Sec-Fetch-Site: cross-site`
-
-**Ce qui est autorise:**
-- Votre frontend `fetch()` → Requetes XHR same-origin
-
----
-
-## Stack technique
-
-- **Frontend:** React 19, TypeScript 5.8, Vite 6, TailwindCSS
-- **Backend:** Cloudflare Pages Functions + Workers
-- **Storage:** Cloudflare KV
-- **Cron:** Cloudflare Worker Cron Triggers
-
----
-
-## Licence
-
-Apache-2.0 - voir [LICENSE](LICENSE)
-
----
-
-## Support
-
-- **Issues:** [GitHub Issues](https://github.com/UptimeWorker/UptimeWorker/issues)
-- **Personnalisation:** [CUSTOMIZATION.fr.md](./CUSTOMIZATION.fr.md)
+[Contribuer](./CONTRIBUTING.fr.md) · [Signaler un problème](https://github.com/UptimeWorker/UptimeWorker/issues) · [Licence Apache 2.0](./LICENSE)

@@ -1,5 +1,4 @@
 import express from 'express'
-import cron from 'node-cron'
 import { readFileSync, writeFileSync, existsSync, rmSync } from 'fs'
 import { join, dirname } from 'path'
 import { fileURLToPath } from 'url'
@@ -7,7 +6,7 @@ import { loadEnv } from 'vite'
 import { isMaintenanceActive } from './src/lib/maintenance.ts'
 import { classifyMonitorStatus, hasCloudflareChallengeHeaders, hasCloudflareTransitHeaders, isCloudflareChallengeStatus } from './src/lib/status.ts'
 import { appendDailyCheck, calculateDailyUptime } from './src/lib/monitorHistory.ts'
-import { fetchMonitorSafely, mapWithConcurrency, parseCheckInterval, readResponseTextPrefix } from './src/lib/monitorRequest.ts'
+import { fetchMonitorSafely, getMaxRecentChecks, mapWithConcurrency, parseCheckInterval, readResponseTextPrefix } from './src/lib/monitorRequest.ts'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const localEnv = loadEnv('development', __dirname, '')
@@ -107,10 +106,6 @@ function isStatusAccepted(status, acceptedCodes) {
   }
 
   return false
-}
-
-function getMaxRecentChecks(intervalMinutes) {
-  return Math.ceil((24 * 60) / intervalMinutes)
 }
 
 // Fonction de vérification
@@ -297,11 +292,21 @@ function listenWithFallback(startPort, attempts) {
     console.log(`\n🚀 Dev server running on http://localhost:${port}`)
     console.log(`📊 API endpoint: http://localhost:${port}/api/monitors/status\n`)
 
-    // Lancer immédiatement
-    runChecks()
-
-    // CRON: cadence configurable via CRON_CHECK_INTERVAL, 1 minute par défaut.
-    cron.schedule(`*/${CHECK_INTERVAL_MINUTES} * * * *`, runChecks)
+    // Minute-field cron steps restart every hour and cannot express all intervals.
+    let running = false
+    async function tick() {
+      if (running) return
+      running = true
+      try {
+        await runChecks()
+      } catch (error) {
+        console.error('Monitor checks failed:', error.message)
+      } finally {
+        running = false
+      }
+    }
+    void tick()
+    setInterval(tick, CHECK_INTERVAL_MINUTES * 60_000)
 
     console.log(`⏱️  Monitoring checks every ${CHECK_INTERVAL_MINUTES} minutes`)
   } catch (err) {

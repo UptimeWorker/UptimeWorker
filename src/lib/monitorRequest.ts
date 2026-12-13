@@ -157,8 +157,14 @@ export async function readResponseTextPrefix(
   return new TextDecoder().decode(merged)
 }
 
+// Retain one preceding observation for intervals spanning the left edge of 24h.
+export function getMaxRecentChecks(intervalMinutes: number): number {
+  return Math.min(1440, Math.ceil(1440 / intervalMinutes) + 1)
+}
+
 export function parseCheckInterval(value: string | undefined, fallback = 1): number | undefined {
   const rawValue = value === undefined || value.trim() === '' ? String(fallback) : value
+  if (!/^\d+$/.test(rawValue.trim())) return undefined
   const parsed = Number(rawValue)
   return Number.isInteger(parsed) && parsed >= 1 && parsed <= 1440 ? parsed : undefined
 }

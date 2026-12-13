@@ -20,14 +20,9 @@ function resolveApiPort(envApiPort?: string): number {
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
-  const isDev = mode === 'development';
   const apiPort = resolveApiPort(env.API_PORT);
 
   return {
-    esbuild: {
-      drop: mode === 'production' ? ['console', 'debugger'] : [],
-      legalComments: 'none',
-    },
     server: {
       port: parseInt(env.PORT || '4000'),
       host: env.HOST || '0.0.0.0',
@@ -40,29 +35,25 @@ export default defineConfig(({ mode }) => {
         },
       },
     },
-    plugins: [
-      react(),
-      // Fix Cloudflare Pages build hang with Vite 6.x
-      !isDev ? {
-        name: 'cloudflare-pages-exit-fix',
-        closeBundle() {
-          if (process.env.CF_PAGES) {
-            setTimeout(() => process.exit(0), 1000);
-          }
-        }
-      } : null,
-    ].filter(Boolean),
+    plugins: [react()],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, './src'),
-        '@components': path.resolve(__dirname, './src/components'),
-        '@utils': path.resolve(__dirname, './src/utils'),
+        '@': path.resolve(import.meta.dirname, './src'),
+        '@components': path.resolve(import.meta.dirname, './src/components'),
+        '@utils': path.resolve(import.meta.dirname, './src/utils'),
       }
     },
     build: {
       outDir: 'dist',
       sourcemap: false,
-      minify: 'esbuild',
+      rolldownOptions: {
+        output: {
+          comments: false,
+          minify: mode === 'production'
+            ? { compress: { dropConsole: true, dropDebugger: true } }
+            : true,
+        },
+      },
       chunkSizeWarningLimit: 1000
     }
   };

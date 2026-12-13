@@ -149,7 +149,8 @@ test('response inspection is capped to a bounded prefix', async () => {
 })
 
 test('check interval accepts only bounded positive integers', () => {
-  assert.equal(parseCheckInterval('5'), 5)
+  for (const value of ['2.0', '2,5', '2e0', '0x10', '1441']) assert.equal(parseCheckInterval(value), undefined)
+  for (const n of [1, 2, 3, 5, 10, 60, 1440]) assert.equal(parseCheckInterval(String(n)), n)
   assert.equal(parseCheckInterval(undefined, 1), 1)
   assert.equal(parseCheckInterval('0'), undefined)
   assert.equal(parseCheckInterval('-1'), undefined)
